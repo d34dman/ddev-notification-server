@@ -56,6 +56,30 @@ health_checks() {
   DDEV_DEBUG=true run ddev launch
   assert_success
   assert_output --partial "FULLURL https://${PROJNAME}.ddev.site"
+
+  # The server answers, and reaches Redis.
+  run ddev exec curl -sf http://notification-server:3000/api/health
+  assert_success
+  run ddev exec "curl -sf -X POST -H 'Content-Type: application/json' -d '{}' http://notification-server:3000/api/clients"
+  assert_success
+  assert_output --partial "clientId"
+}
+
+hardening_checks() {
+  local container="ddev-${PROJNAME}-notification-server"
+
+  # No access to the project, or to the mkcert CA key in ddev-global-cache.
+  run docker inspect --format '{{range .Mounts}}{{.Destination}} {{end}}' "${container}"
+  assert_success
+  refute_output --partial "/mnt/"
+
+  run docker inspect --format '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}' "${container}"
+  assert_success
+  assert_output "true [ALL] [no-new-privileges:true]"
+
+  run docker inspect --format '{{.Config.Image}}' "${container}"
+  assert_success
+  assert_output --partial "@sha256:"
 }
 
 teardown() {
@@ -72,6 +96,7 @@ teardown() {
   run ddev restart -y
   assert_success
   health_checks
+  hardening_checks
 }
 
 # bats test_tags=release

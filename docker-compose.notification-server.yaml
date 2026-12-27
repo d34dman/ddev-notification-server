@@ -2,14 +2,21 @@
 services:
   notification-server:
     container_name: ddev-${DDEV_SITENAME}-notification-server
-    image: ${NOTIFICATION_SERVER_DOCKER_IMAGE:-ghcr.io/d34dman/notification-server:latest}
+    # Pinned by digest, so a new server release only arrives with a new add-on release.
+    image: ${NOTIFICATION_SERVER_DOCKER_IMAGE:-ghcr.io/d34dman/notification-server:sha-c40241243b7d06c74c0d9977d90fe7e347ec16e6@sha256:c873c2d6c3ac937d3a6b323167e955879bf653ff23afd8348613c5671b0ba404}
     restart: unless-stopped
     labels:
       com.ddev.site-name: ${DDEV_SITENAME}
       com.ddev.approot: ${DDEV_APPROOT}
-    volumes:
-      - ".:/mnt/ddev_config"
-      - "ddev-global-cache:/mnt/ddev-global-cache"
+    # The usual DDEV mounts are left out on purpose: the server needs no files, and
+    # ddev-global-cache holds the mkcert CA key and the certificates of all projects.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     expose:
       - 3000
       - 8080
@@ -20,6 +27,7 @@ services:
       - PORT=3000
       - WS_PORT=8080
       - LOG_LEVEL=info
+      - CORS_ORIGIN=${NOTIFICATION_SERVER_CORS_ORIGIN:-*}
     depends_on:
       - redis
     healthcheck:
